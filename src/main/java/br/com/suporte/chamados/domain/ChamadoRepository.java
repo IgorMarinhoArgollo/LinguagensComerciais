@@ -1,13 +1,20 @@
 package br.com.suporte.chamados.domain;
 
+import org.springframework.data.jpa.repository.JpaRepository;
+
 import java.util.List;
-import java.util.Optional;
 
-public interface ChamadoRepository {
+public interface ChamadoRepository extends JpaRepository<Chamado, Long> {
 
-    List<Chamado> listarTodos();
+    List<Chamado> findAllByOrderByIdAsc();
 
-    Optional<Chamado> buscarPorId(Long id);
+    List<Chamado> findBySetorIgnoreCaseOrderByIdAsc(String setor);
 
-    Chamado salvar(Chamado chamado);
+    List<Chamado> findByPrioridadeOrderByIdAsc(Prioridade prioridade);
+
+    List<Chamado> findByTituloContainingIgnoreCaseOrderByIdAsc(String texto);
+
+    List<Chamado> findByPrioridadeAndStatusNotOrderByIdAsc(Prioridade prioridade, Status status);
+
+    long countByStatus(Status status);
 }

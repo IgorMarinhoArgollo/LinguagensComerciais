@@ -5,11 +5,13 @@ import br.com.suporte.chamados.domain.ChamadoRepository;
 import br.com.suporte.chamados.domain.Prioridade;
 import br.com.suporte.chamados.domain.Status;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
 
 @Service
+@Transactional(readOnly = true)
 public class ChamadoService {
 
     private final ChamadoRepository repository;
@@ -19,64 +21,70 @@ public class ChamadoService {
     }
 
     public List<Chamado> listarTodos() {
-        return repository.listarTodos();
+        return repository.findAllByOrderByIdAsc();
     }
 
     public Chamado buscarPorId(Long id) {
-        return repository.buscarPorId(id)
+        return repository.findById(id)
                 .orElseThrow(() -> new ChamadoNaoEncontradoException(id));
     }
 
     public List<Chamado> filtrarPorSetor(String nome) {
         String setor = obrigatorio(nome, "Informe o nome do setor.");
-        return repository.listarTodos().stream()
-                .filter(c -> c.getSetor().equalsIgnoreCase(setor))
-                .toList();
+        return repository.findBySetorIgnoreCaseOrderByIdAsc(setor);
     }
 
     public List<Chamado> filtrarPorPrioridade(String nivel) {
-        Prioridade prioridade = converterPrioridade(nivel);
-        return repository.listarTodos().stream()
-                .filter(c -> c.getPrioridade() == prioridade)
-                .toList();
+        return repository.findByPrioridadeOrderByIdAsc(converterPrioridade(nivel));
     }
 
     public List<Chamado> buscarPorTitulo(String texto) {
-        String termo = obrigatorio(texto, "Informe o texto da busca.").toLowerCase(Locale.ROOT);
-        return repository.listarTodos().stream()
-                .filter(c -> c.getTitulo().toLowerCase(Locale.ROOT).contains(termo))
-                .toList();
+        String termo = obrigatorio(texto, "Informe o texto da busca.");
+        return repository.findByTituloContainingIgnoreCaseOrderByIdAsc(termo);
     }
 
     public List<Chamado> listarCriticos() {
-        return repository.listarTodos().stream()
-                .filter(c -> c.getPrioridade() == Prioridade.ALTA)
-                .filter(c -> c.getStatus() != Status.RESOLVIDO)
-                .toList();
+        return repository.findByPrioridadeAndStatusNotOrderByIdAsc(Prioridade.ALTA, Status.RESOLVIDO);
     }
 
     public ResumoChamados resumo() {
-        List<Chamado> todos = repository.listarTodos();
         return new ResumoChamados(
-                contar(todos, Status.ABERTO),
-                contar(todos, Status.EM_ANDAMENTO),
-                contar(todos, Status.RESOLVIDO),
-                todos.size());
+                repository.countByStatus(Status.ABERTO),
+                repository.countByStatus(Status.EM_ANDAMENTO),
+                repository.countByStatus(Status.RESOLVIDO),
+                repository.count());
     }
 
+    @Transactional
     public Chamado abrir(String titulo, String solicitante, String setor, String prioridade) {
         Chamado chamado = new Chamado(
-                null,
                 obrigatorio(titulo, "Título é obrigatório."),
                 obrigatorio(solicitante, "Solicitante é obrigatório."),
                 obrigatorio(setor, "Setor é obrigatório."),
                 converterPrioridade(prioridade),
                 Status.ABERTO);
-        return repository.salvar(chamado);
+        return repository.save(chamado);
     }
 
-    private long contar(List<Chamado> chamados, Status status) {
-        return chamados.stream().filter(c -> c.getStatus() == status).count();
+    @Transactional
+    public Chamado atualizar(Long id, String titulo, String solicitante, String setor,
+                             String prioridade, String status) {
+        Chamado chamado = buscarPorId(id);
+        chamado.atualizar(
+                obrigatorio(titulo, "Título é obrigatório."),
+                obrigatorio(solicitante, "Solicitante é obrigatório."),
+                obrigatorio(setor, "Setor é obrigatório."),
+                converterPrioridade(prioridade),
+                status == null ? chamado.getStatus() : converterStatus(status));
+        return repository.save(chamado);
+    }
+
+    @Transactional
+    public void excluir(Long id) {
+        if (!repository.existsById(id)) {
+            throw new ChamadoNaoEncontradoException(id);
+        }
+        repository.deleteById(id);
     }
 
     private Prioridade converterPrioridade(String nivel) {
@@ -86,6 +94,16 @@ public class ChamadoService {
         } catch (IllegalArgumentException e) {
             throw new RegraDeNegocioException(
                     "Prioridade inválida: '" + nivel + "'. Use BAIXA, MEDIA ou ALTA.");
+        }
+    }
+
+    private Status converterStatus(String valor) {
+        String texto = obrigatorio(valor, "Status inválido. Use ABERTO, EM_ANDAMENTO ou RESOLVIDO.");
+        try {
+            return Status.valueOf(texto.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new RegraDeNegocioException(
+                    "Status inválido: '" + valor + "'. Use ABERTO, EM_ANDAMENTO ou RESOLVIDO.");
         }
     }
 

@@ -4,9 +4,11 @@ import br.com.suporte.chamados.application.ChamadoService;
 import br.com.suporte.chamados.application.ResumoChamados;
 import br.com.suporte.chamados.domain.Chamado;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -72,5 +74,18 @@ public class ChamadoController {
                 .toUri();
 
         return ResponseEntity.created(location).body(ChamadoResponse.de(criado));
+    }
+
+    @PutMapping("/{id:\\d+}")
+    public ChamadoResponse atualizar(@PathVariable Long id, @RequestBody ChamadoRequest request) {
+        Chamado atualizado = service.atualizar(id, request.titulo(), request.solicitante(),
+                request.setor(), request.prioridade(), request.status());
+        return ChamadoResponse.de(atualizado);
+    }
+
+    @DeleteMapping("/{id:\\d+}")
+    public ResponseEntity<Void> excluir(@PathVariable Long id) {
+        service.excluir(id);
+        return ResponseEntity.noContent().build();
     }
 }
